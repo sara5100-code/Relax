@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>愛知・岐阜 リラクゼーションマップ</title>
+  <style>
+    html, body { height: 100%; margin: 0; font-family: sans-serif; }
+    #controls {
+      position: absolute; top: 10px; left: 10px; z-index: 5;
+      background: #fff; padding: 8px 12px; border-radius: 6px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3); font-size: 14px;
+    }
+    #map { height: 100%; width: 100%; }
+    .info-box { max-width: 280px; font-size: 13px; line-height: 1.5; }
+    .info-box h3 { margin: 0 0 6px; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <div id="controls">
+    <label><input type="checkbox" id="chk-aichi" checked> 愛知(赤)</label>
+    <label style="margin-left:8px;"><input type="checkbox" id="chk-gifu" checked> 岐阜(青)</label>
+    <input type="text" id="search" placeholder="店名・住所で絞込" style="margin-left:8px; width:130px;">
+    <span id="count" style="margin-left:8px; color:#555;"></span>
+  </div>
+  <div id="map"></div>
+
+  <script>
+    let map, infoWindow;
+    let markers = [];
+
+    async function initMap() {
+      map = new google.maps.Map(document.getElementById("map"), {
+        center: { lat: 35.29, lng: 136.91 },
+        zoom: 10,
+      });
+      infoWindow = new google.maps.InfoWindow();
+
+      const res = await fetch("shops.json?t=" + Date.now());
+      const shops = await res.json();
+
+      shops.forEach(shop => {
+        if (!shop.lat || !shop.lng) return;
+        const iconUrl = shop.area === "愛知県"
+          ? "https://maps.google.com/mapfiles/ms/icons/red-dot.png"
+          : "https://maps.google.com/mapfiles/ms/icons/blue-dot.png";
+
+        const marker = new google.maps.Marker({
+          position: { lat: shop.lat, lng: shop.lng },
+          map: map,
+          title: shop.name,
+          icon: iconUrl,
+        });
+
+        marker.shopData = shop;
+        marker.addListener("click", () => {
+          const hpLink = shop.hp ? `<a href="${shop.hp}" target="_blank" rel="noopener">公式HP</a>` : "なし";
+          const gmapLink = `https://www.google.com/maps/search/?api=1&query=${shop.lat},${shop.lng}`;
+          infoWindow.setContent(`
+            <div class="info-box">
+              <h3>${shop.name}</h3>
+              <div><b>住所:</b> ${shop.address}</div>
+              <div><b>営業時間:</b> ${shop.hours || "-"}</div>
+              <div><b>定休日:</b> ${shop.holiday || "-"}</div>
+              <div><b>電話:</b> ${shop.tel || "-"}</div>
+              <div><b>駐車場:</b> ${shop.parking || "-"}</div>
+              <div style="margin-top:6px;">
+                ${hpLink} /
+                <a href="${shop.url}" target="_blank" rel="noopener">紹介ページ</a> /
+                <a href="${gmapLink}" target="_blank" rel="noopener">Googleマップで開く</a>
+              </div>
+            </div>
+          `);
+          infoWindow.open(map, marker);
+        });
+        markers.push(marker);
+      });
+
+      document.getElementById("chk-aichi").addEventListener("change", applyFilter);
+      document.getElementById("chk-gifu").addEventListener("change", applyFilter);
+      document.getElementById("search").addEventListener("input", applyFilter);
+      applyFilter();
+    }
+
+    function applyFilter() {
+      const showAichi = document.getElementById("chk-aichi").checked;
+      const showGifu = document.getElementById("chk-gifu").checked;
+      const kw = document.getElementById("search").value.trim().toLowerCase();
+      let visibleCount = 0;
+
+      markers.forEach(m => {
+        const s = m.shopData;
+        const areaOk = (s.area === "愛知県" && showAichi) || (s.area === "岐阜県" && showGifu);
+        const kwOk = !kw || (s.name + s.address).toLowerCase().includes(kw);
+        const show = areaOk && kwOk;
+        m.setMap(show ? map : null);
+        if (show) visibleCount++;
+      });
+      document.getElementById("count").textContent = `${visibleCount}件`;
+    }
+  </script>
+  <script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap"></script>
+</body>
+</html>
